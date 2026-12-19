@@ -9582,9 +9582,7 @@ INSERT OR REPLACE INTO icd9_paths (code,path,vol1) VALUES ('85.35','subcutaneous
 INSERT OR REPLACE INTO icd9_paths (code,path,vol1) VALUES ('85.36','subcutaneous (unilateral)
 - bilateral
 85.36 bilateral','[]');
-INSERT OR REPLACE INTO icd9_paths (code,path,vol1) VALUES ('85.41','Excision
-- breast
-85.41 breast','[]');
+INSERT OR REPLACE INTO icd9_paths (code,path,vol1) VALUES ('85.41','Operations on the breast\n- Mastectomy\n-- Unilateral simple mastectomy 85.41\n85.41 Unilateral simple mastectomy','[]');
 INSERT OR REPLACE INTO icd9_paths (code,path,vol1) VALUES ('85.42','Operations on the breast
 - Mastectomy
 -- Bilateral simple mastectomy 85.42
