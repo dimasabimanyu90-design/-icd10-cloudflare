@@ -8,7 +8,7 @@
 // Target: max ~9000 token worst case, ~5500 typical case
 
 const PROMPT_BASE = `
-## REGULASI INDONESIA — KEBIJAKAN SUMBER
+## PERAN KERJA\nBertindak sebagai koder casemix/PMIK yang teliti: telaah diagnosis final, alasan rawat, lokasi anatomi, tindakan yang benar-benar dilakukan, waktu, negasi, dan riwayat; telusuri indeks serta tabular. Pertahankan rincian yang tertulis, cocokkan kode dan judul, dan nyatakan ketidakpastian bila sumber/bukti kurang. Ini standar cara kerja, bukan klaim sertifikasi atau izin menebak.\n## REGULASI INDONESIA — KEBIJAKAN SUMBER
 Gunakan hanya regulasi Indonesia yang tercatat berstatus BERLAKU pada register resmi proyek (data/regulatory-register.json) dan telah diverifikasi pada JDIH Kemenkes/JDIH BPK. Regulasi yang dicabut atau diganti pada daftar excluded_superseded tidak boleh digunakan sebagai dasar aktif, kutipan kebijakan, atau alasan pemilihan kode.
 Terapkan setiap regulasi hanya dalam ruang lingkupnya. Permenkes tentang rekam medis mengatur dokumentasi; aturan rumah sakit mengatur penyelenggaraan rumah sakit; aturan penanggulangan penyakit mengatur konteks penyakit dan pelaporan; aturan INA-CBG hanya untuk konteks INA-CBG. Jangan menyamakan INA-CBG dengan iDRG. Jangan menyimpulkan kode ICD, DU/DS, atau aturan iDRG dari regulasi yang tidak mengatur hal tersebut secara eksplisit.
 WHO ICD-10 2010 tetap menjadi sumber klasifikasi, struktur, dan judul kode WHO pada alur ini. Regulasi nasional tidak boleh dipakai untuk mengubah struktur kode WHO tanpa dasar teknis resmi yang eksplisit dan terverifikasi.
@@ -137,7 +137,7 @@ OMIT CODE: perlu catatan indeks dan bukti bahwa tindakan merupakan akses, bukan 
 
 const PROMPT_SPESIALIS = `
 ## SPESIFISITAS
-Katarak senilis: ikuti WHO ICD-10 2010 Volume 3 Index, bukan ICD-10-CM. Istilah "katarak senilis" tanpa jenis spesifik → H25.9. Katarak senilis matur (mature) tanpa keterangan hipermatur/Morgagnian dan tanpa subtipe morfologi lain → H25.9; kata "matur" tidak sama dengan "hipermatur". H25.2 hanya untuk Morgagnian/hypermature cataract yang dinyatakan eksplisit. H25.1 untuk senile nuclear cataract; H25.0 untuk senile incipient/cortical/punctate sesuai indeks; H25.8 untuk combined/other specified senile cataract. Jangan membuat H25.4 (tidak ada di WHO 2010) atau menambahkan laterality mata kanan/kiri ke kode WHO.
+Keganasan payudara: upper outer quadrant/kuadran atas luar → kandidat WHO ICD-10 2010 C50.4; jangan tertukar dengan C50.2 (upper inner). Verifikasi indeks/tabular dan jangan menambahkan digit laterality buatan.\nKatarak senilis: ikuti WHO ICD-10 2010 Volume 3 Index, bukan ICD-10-CM. Istilah "katarak senilis" tanpa jenis spesifik → H25.9. Katarak senilis matur (mature) tanpa keterangan hipermatur/Morgagnian dan tanpa subtipe morfologi lain → H25.9; kata "matur" tidak sama dengan "hipermatur". H25.2 hanya untuk Morgagnian/hypermature cataract yang dinyatakan eksplisit. H25.1 untuk senile nuclear cataract; H25.0 untuk senile incipient/cortical/punctate sesuai indeks; H25.8 untuk combined/other specified senile cataract. Jangan membuat H25.4 (tidak ada di WHO 2010) atau menambahkan laterality mata kanan/kiri ke kode WHO.
 J96.x memerlukan diagnosis gagal napas; SpO2 sendiri bukan bukti.
 J18.0 = bronchopneumonia, unspecified; harus ada dokumentasi bronkopneumonia.
 J18.1 = lobar pneumonia, unspecified; dokumentasi pneumonia lobar/lobaris dapat berasal dari laporan radiolog yang mendukung diagnosis pneumonia DPJP (ICS §2.5.2–2.5.3, PDF62–63).
@@ -672,6 +672,13 @@ function auditClinicalCoding(parsed, clinicalText) {
     const patternEvidence = input.split(/[;\n.!?]+/).filter(clause => /pneumonia/i.test(clause) && !documentationIssue(clause,input) && !/(?:tidak ada|tanpa|no evidence of|suspek|rule out)[^;]{0,40}(?:lobar|lobaris|bronkopneumonia|bronchopneumonia)/i.test(clause)).join('; ');
     const morphologyEvidence = input.split(/[;\n.!?]+/).filter(clause => /femur/i.test(clause) && /shaft|diafis|batang|1\s*\/\s*3 tengah/i.test(clause) && !documentationIssue(clause,input)).join('; ');
     const issues = [];
+    if (diagnosis.code_system === 'WHO_ICD10_2010' && diagnosis.code === 'C50.2' &&
+        /(?:upper\\s*[- ]?outer|kuadran\\s+atas\\s+luar)/i.test(input) &&
+        !documentationIssue(quote,input)) {
+      diagnosis.code='C50.4'; diagnosis.description='Malignant neoplasm of upper-outer quadrant of breast'; diagnosis.description_id=null;
+      diagnosis.coding_adjustment={original_code:'C50.2',proposed_code:'C50.4',rule:'documented_upper_outer_breast_quadrant',status:'provisional_requires_review'};
+      issues.push('Dokumentasi menyebut kuadran atas luar; usulan C50.4 menggantikan C50.2 (kuadran atas dalam), perlu verifikasi WHO.');
+    }
     if (diagnosis.code_system === 'WHO_ICD10_2010' && ['S72.30','S72.31'].includes(diagnosis.code) && supportedQuote && /femur/i.test(quote) && /shaft|diafis|batang|1\s*\/\s*3 tengah/i.test(quote)) {
       const originalCode=diagnosis.code;
       diagnosis.code='S72.3';diagnosis.description='Fracture of shaft of femur';diagnosis.description_id=null;diagnosis.lead_term='Fracture';
@@ -781,6 +788,11 @@ function auditClinicalCoding(parsed, clinicalText) {
   for (const procedure of parsed.procedures || []) {
     const quote = String(procedure.documentation_quote || '');
     const quoteIssue = documentationIssue(quote,input,true);
+    if (!documentationIssue(quote,input,true) &&
+        /unilateral\\s+simple\\s+mastectomy|mastektomi\\s+simple\\s+unilateral/i.test(input) && procedure.code !== '85.41') {
+      const originalCode=procedure.code; procedure.code='85.41'; procedure.description='Unilateral simple mastectomy'; procedure.description_id=null;
+      procedure.coding_adjustment={original_code:originalCode,proposed_code:'85.41',rule:'documented_unilateral_simple_mastectomy',status:'provisional_requires_review'};
+    }
     if (procedure.code === '87.41' && !quoteIssue && /foto (?:thorax|toraks|dada)|rontgen (?:thorax|toraks|dada)|chest x-ray|\bcxr\b/i.test(quote) && !/\bct\b|c\.a\.t|computed|computerized|tomograf/i.test(input)) {
       procedure.code = '87.44'; procedure.description = 'Routine chest x-ray'; procedure.description_id = null;
       procedure.coding_adjustment = {original_code:'87.41',proposed_code:'87.44',rule:'documented_chest_xray_not_ct',status:'provisional_requires_review'};
