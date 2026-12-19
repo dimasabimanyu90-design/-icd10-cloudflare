@@ -400,6 +400,16 @@ function normalizeModelResult(value) {
       ? `Diagnosis utama masih berupa usulan berdasarkan dokumentasi yang diberikan. Kode ${du.code || 'yang diusulkan'} belum dapat dianggap final; periksa kecocokan klinis dan hasil validasi WHO sebelum penetapan.`
       : 'Alasan penetapan diagnosis utama belum lengkap. Tinjau diagnosis final DPJP dan fokus episode perawatan; jangan menetapkan kode sebelum bukti klinis dan validasi tersedia.';
   }
+  const profile = value.neoplasm_profile && typeof value.neoplasm_profile === 'object' && !Array.isArray(value.neoplasm_profile) ? value.neoplasm_profile : {};
+  result.neoplasm_profile = {};
+  for (const key of ['primary_site','primary_site_quote','histology','histology_quote','icdo_topography','icdo_morphology','behavior','status']) {
+    result.neoplasm_profile[key] = typeof profile[key] === 'string' ? profile[key].slice(0,2000) : null;
+  }
+  result.neoplasm_profile.secondary_sites = Array.isArray(profile.secondary_sites) ? profile.secondary_sites.slice(0,20).map(x => ({
+    site: typeof x?.site === 'string' ? x.site.slice(0,1000) : null,
+    quote: typeof x?.quote === 'string' ? x.quote.slice(0,2000) : null
+  })) : [];
+  result.neoplasm_profile.unknown_fields = Array.isArray(profile.unknown_fields) ? profile.unknown_fields.slice(0,20).map(x => String(x).slice(0,200)) : [];
   result.ics_context = {};
   for (const key of ['documented_du_quote','mb_rule','mb_trigger_quote','mb5_mode','first_alternative_code','clarification_quote','mb_minor_quote','mb_care_quote','mb_combination_quote','mb_relation_quote','mb_specificity_quote']) {
     result.ics_context[key] = typeof value.ics_context?.[key] === 'string' ? value.ics_context[key].slice(0,4000) : null;
